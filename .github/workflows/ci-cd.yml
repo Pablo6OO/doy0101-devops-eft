@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - develop
 
 jobs:
   build-test-push:
@@ -21,9 +22,28 @@ jobs:
         run: docker build -t ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:${{ github.sha }} -t ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:latest .
 
       - name: Ejecutar pruebas unitarias dentro del contenedor
-        run: docker run --rm ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:${{ github.sha }}
+        run: docker run --rm ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:${{ github.sha }} python -m unittest discover -s app -v
 
-      - name: Chequeo de calidad de código Python (calidad/estilo)
+      - name: Verificar que el contenedor levanta el servicio HTTP
+        run: |
+          CONTAINER_ID=$(docker run -d -p 18080:8080 ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:${{ github.sha }})
+          trap "docker rm -f $CONTAINER_ID >/dev/null 2>&1 || true" EXIT
+          python3 -c '
+          import time
+          from urllib.request import urlopen
+          for _ in range(15):
+              try:
+                  with urlopen("http://127.0.0.1:18080/health", timeout=2) as r:
+                      if r.status == 200:
+                          print("Healthcheck OK")
+                          break
+              except Exception:
+                  time.sleep(0.5)
+          else:
+              raise SystemExit("El servicio no respondió en /health")
+          '
+
+      - name: Chequeo de calidad sintáctica y estructural en Python
         run: |
           python3 -m py_compile app/main.py app/test_main.py
           python3 -c "import ast; [ast.parse(open(p).read()) for p in ['app/main.py', 'app/test_main.py']]"
