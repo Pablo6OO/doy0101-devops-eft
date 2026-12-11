@@ -1,0 +1,9 @@
+# Referencia de calidad y seguridad para el pipeline CI/CD
+sonarqube:
+  project_key: doy0101-devops-eft
+  quality_gate_fail_on_critical: true
+
+dependency_and_secret_scanning:
+  dependabot_enabled: true
+  snyk_fail_on_severity: critical
+  secret_scan_required: true
