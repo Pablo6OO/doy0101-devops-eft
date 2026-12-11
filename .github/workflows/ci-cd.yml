@@ -1,0 +1,45 @@
+name: CI/CD Microservicio Base
+
+on:
+  push:
+    branches:
+      - develop
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-test-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código del repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Construir imagen Docker
+        run: docker build -t ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:${{ github.sha }} -t ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:latest .
+
+      - name: Ejecutar pruebas unitarias dentro del contenedor
+        run: docker run --rm ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:${{ github.sha }}
+
+      - name: Chequeo de calidad de código Python (calidad/estilo)
+        run: |
+          python3 -m py_compile app/main.py app/test_main.py
+          python3 -c "import ast; [ast.parse(open(p).read()) for p in ['app/main.py', 'app/test_main.py']]"
+
+      - name: Escaneo de secretos en el repositorio
+        uses: gitleaks/gitleaks-action@v2
+
+      - name: Iniciar sesión en Docker Hub
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Publicar imagen en Docker Hub si las pruebas pasaron
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        run: |
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:${{ github.sha }}
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:latest
