@@ -77,8 +77,9 @@ jobs:
 
       - name: Auditoria de dependencias Python con pip-audit
         run: |
-          python3 -m pip install --quiet pip-audit
-          pip-audit
+          python3 -m venv /tmp/audit-venv
+          /tmp/audit-venv/bin/pip install --quiet pip-audit
+          /tmp/audit-venv/bin/pip-audit
 
       - name: Iniciar sesion en Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
