@@ -1,0 +1,5 @@
+[allowlist]
+description = "Falso positivo en clave de proyecto de referencia"
+fingerprints = [
+  "a9de6b25dbab10b947f95e741e735c60378a5ee3:devops-config/quality-security.yml:generic-api-key:3"
+]
