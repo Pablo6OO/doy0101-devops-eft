@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Descargar código del repositorio
+      - name: Descargar codigo del repositorio
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -32,36 +32,56 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:${{ github.sha }} \
             python -m unittest discover -s app -v
 
-      - name: Verificar que el contenedor levanta el servicio HTTP
+      - name: Pruebas de aceptacion sobre el servicio en contenedor
         run: |
           CONTAINER_ID=$(docker run -d -p 18080:8080 ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:${{ github.sha }})
           trap "docker rm -f $CONTAINER_ID >/dev/null 2>&1 || true" EXIT
           python3 -c '
-          import time
+          import json, time
+          from urllib.error import HTTPError
           from urllib.request import urlopen
+
           for _ in range(20):
               try:
                   with urlopen("http://127.0.0.1:18080/health", timeout=2) as r:
                       if r.status == 200:
-                          print("Healthcheck OK")
                           break
               except Exception:
                   time.sleep(0.5)
           else:
-              raise SystemExit("El servicio no respondió en /health")
+              raise SystemExit("El servicio no respondio en /health")
+
+          with urlopen("http://127.0.0.1:18080/sumar?a=7&b=8", timeout=2) as r:
+              data = json.loads(r.read().decode("utf-8"))
+              assert r.status == 200 and data.get("resultado") == 15
+
+          try:
+              urlopen("http://127.0.0.1:18080/sumar?a=x&b=1", timeout=2)
+              raise SystemExit("Debio devolver 400 ante entrada invalida")
+          except HTTPError as err:
+              assert err.code == 400
+
+          print("Pruebas de aceptacion OK")
           '
 
-      - name: Chequeo de calidad sintáctica y estructural en Python
+      - name: Chequeo de calidad sintactica, AST y archivos DevOps
         run: |
           python3 -m py_compile app/main.py app/test_main.py
           python3 -c "import ast; [ast.parse(open(p).read()) for p in ['app/main.py', 'app/test_main.py']]"
+          python3 -c "import yaml; [list(yaml.safe_load_all(open(p))) for p in ['devops-config/k8s-istio-cloudwatch.yaml', 'devops-config/quality-security.yml']]"
 
-      - name: Escaneo de secretos en el repositorio
+      - name: Escaneo de secretos con Gitleaks
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Iniciar sesión en Docker Hub
+      - name: Auditoria de dependencias Python con pip-audit
+        run: |
+          python3 -m venv /tmp/audit-venv
+          /tmp/audit-venv/bin/pip install --quiet --upgrade pip pip-audit
+          /tmp/audit-venv/bin/pip-audit
+
+      - name: Iniciar sesion en Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         uses: docker/login-action@v3
         with:
@@ -73,3 +93,29 @@ jobs:
         run: |
           docker push ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:${{ github.sha }}
           docker push ${{ secrets.DOCKERHUB_USERNAME }}/doy0101-app:latest
+
+  deploy-simulated:
+    needs: build-test-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Descargar codigo para despliegue simulado
+        uses: actions/checkout@v4
+
+      - name: Validar manifiestos de Kubernetes, Istio y CloudWatch
+        run: |
+          python3 -c '
+          import yaml
+          docs = list(yaml.safe_load_all(open("devops-config/k8s-istio-cloudwatch.yaml")))
+          kinds = [d.get("kind") for d in docs if isinstance(d, dict) and d.get("kind")]
+          print("Recursos validados:", kinds)
+          assert "Deployment" in kinds and "Service" in kinds and "VirtualService" in kinds and "DestinationRule" in kinds
+          '
+
+      - name: Registrar trazabilidad de despliegue y metricas CloudWatch
+        run: |
+          echo "Despliegue simulado completado para imagen doy0101-app:${{ github.sha }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Namespace monitoreo CloudWatch: DOY0101/Microservicio" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Log group: /aws/doy0101/doy0101-app" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Trafico Istio: VirtualService doy0101-app-vs y DestinationRule doy0101-app-dr" >> "$GITHUB_STEP_SUMMARY"

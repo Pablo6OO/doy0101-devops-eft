@@ -27,3 +27,12 @@ Repositorio de la Evaluación Final Transversal (EFT) de Ingeniería DevOps (DOY
 
 ## Declaración de uso de IA
 - Se utilizó asistencia de IA como apoyo para estructurar pasos, redactar configuraciones base y organizar documentación técnica, validando los resultados en el repositorio y en Docker Hub. La reflexión individual se redacta sin apoyo de IA conforme a las bases del curso.
+
+## Pruebas de Aceptación de Seguridad/Calidad
+- Pruebas de aceptación HTTP en el pipeline sobre `/health` y `/sumar` (incluyendo validación de error `400`), escaneo de secretos con Gitleaks, auditoría de paquetes con `pip-audit` y validación estructural de manifiestos YAML.
+
+## Despliegue simulado, orquestación, Istio y Cloudwaatch
+- Manifiestos en `devops-config/k8s-istio-cloudwatch.yaml` (`Deployment`, `Service`, `VirtualService` y `DestinationRule` de Istio y métricas/alarmas de CloudWatch) validados en el job `deploy-simulated` del pipeline.
+
+## Reflexión personal
+- Durante el transcurso de la clase, se han podido aprender varias cosas, como los Pull Request, como conectar Docker con GitHub, los Secrets and Variables, y varias cosas más, algunas cosas de las complicadas que pudieron pasar es la forma de conectar GitHub con Docker, entender cómo usar bien los Actions Secrets, y el orden también fue un problema en un momento, pero todo se pudo resolver respectivamente, el error principal que se pudo resolver es el de Docker, solo teniendo el error debido a los Secrets que no se sabía cómo poner bien los parámetros.
