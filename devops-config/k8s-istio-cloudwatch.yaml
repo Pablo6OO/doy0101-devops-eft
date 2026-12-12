@@ -2,6 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: doy0101-app
+  labels:
+    app: doy0101-app
 spec:
   replicas: 2
   selector:
@@ -11,13 +13,91 @@ spec:
     metadata:
       labels:
         app: doy0101-app
+        version: v1
     spec:
       containers:
         - name: doy0101-app
           image: pablo6oo/doy0101-app:latest
           ports:
             - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 15
 ---
-# Referencia de malla de servicios (Istio) y monitoreo/métricas (AWS CloudWatch)
-# - Istio: VirtualService / DestinationRule para enrutamiento y métricas de red
-# - AWS CloudWatch: métricas de CPU/memoria, logs y alarmas de disponibilidad
+apiVersion: v1
+kind: Service
+metadata:
+  name: doy0101-app-svc
+  labels:
+    app: doy0101-app
+spec:
+  selector:
+    app: doy0101-app
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: doy0101-app-vs
+spec:
+  hosts:
+    - doy0101-app.local
+  http:
+    - route:
+        - destination:
+            host: doy0101-app-svc
+            subset: v1
+          weight: 100
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: doy0101-app-dr
+spec:
+  host: doy0101-app-svc
+  trafficPolicy:
+    loadBalancer:
+      simple: ROUND_ROBIN
+  subsets:
+    - name: v1
+      labels:
+        version: v1
+---
+cloudwatch_monitoring:
+  log_group: /aws/doy0101/doy0101-app
+  namespace: DOY0101/Microservicio
+  metrics:
+    - name: http_health_status
+      unit: Count
+      period_seconds: 60
+      statistic: Average
+    - name: container_cpu_utilization
+      unit: Percent
+      period_seconds: 60
+      statistic: Average
+    - name: container_memory_utilization
+      unit: Percent
+      period_seconds: 60
+      statistic: Average
+  alarms:
+    - name: high_cpu_alert
+      metric: container_cpu_utilization
+      threshold: 80
+      evaluation_periods: 2
+    - name: health_check_failure_alert
+      metric: http_health_status
+      threshold: 1
+      evaluation_periods: 1
